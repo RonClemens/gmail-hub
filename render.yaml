@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: gmail-hub
+    runtime: node
+    plan: starter   # free tier sleeps after ~15 min idle; first call then takes ~1 min
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: MCP_SECRET
+        generateValue: true
+      - key: BASE_URL
+        sync: false          # e.g. https://gmail-hub.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_HUB_ACCOUNTS
+        sync: false          # JSON array, filled in after authorizing each account
