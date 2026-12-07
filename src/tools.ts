@@ -153,10 +153,11 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
         account: z.string(),
         threadId: z.string(),
         maxChars: z.number().int().min(1000).max(200000).default(30000).describe("Max characters of body text per message"),
+        offset: z.number().int().min(0).default(0).describe("Start reading at this character, to continue a long email"),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ account, threadId, maxChars }) => {
+    async ({ account, threadId, maxChars, offset }) => {
       try {
         const { gmail } = one(account);
         const t = await gmail.users.threads.get({ userId: "me", id: threadId, format: "full" });
@@ -170,7 +171,7 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
             date: header(m, "Date"),
             subject: header(m, "Subject"),
             labels: m.labelIds,
-            body: bodyText(m.payload, maxChars),
+            body: bodyText(m.payload, maxChars, offset),
           })),
         });
       } catch (e) {

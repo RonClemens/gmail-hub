@@ -126,10 +126,11 @@ export function registerMoreTools(server: McpServer, accounts: Account[], make: 
         account: z.string(),
         messageId: z.string(),
         maxChars: z.number().int().min(1000).max(200000).default(30000).describe("Max characters of body text"),
+        offset: z.number().int().min(0).default(0).describe("Start reading at this character, to continue a long email"),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ account, messageId, maxChars }) => {
+    async ({ account, messageId, maxChars, offset }) => {
       try {
         const { gmail } = one(account);
         const r = await gmail.users.messages.get({ userId: "me", id: messageId, format: "full" });
@@ -144,7 +145,7 @@ export function registerMoreTools(server: McpServer, accounts: Account[], make: 
           messageIdHeader: header(r.data, "Message-ID"),
           labels: r.data.labelIds,
           attachments: attachments(r.data.payload),
-          body: bodyText(r.data.payload, maxChars),
+          body: bodyText(r.data.payload, maxChars, offset),
         });
       } catch (e) {
         return fail(e);
