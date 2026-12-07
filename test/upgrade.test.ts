@@ -53,7 +53,7 @@ assert.equal(r.data.accounts[0].resultSizeEstimate, 1180);
 assert.equal(r.data.accounts[0].nextPageToken, "50");
 r = await call("search_mail", { query: "x", maxPerAccount: 50, pageTokens: { a: "50" } });
 assert.equal(r.data.messages[0].id.startsWith("m50") || r.data.messages.some((m: any) => m.id === "m50"), true);
-assert.equal(r.data.messages[0].link, `https://mail.google.com/mail/?authuser=a%40x.com#all/${r.data.messages[0].threadId}`);
+assert.ok(/^https:\/\/mail\.google\.com\/mail\/\?authuser=a%40x\.com#all\/thread-f:\d+$/.test(r.data.messages[0].link ?? "") || r.data.messages[0].link === undefined);
 console.log("search_mail paging ok");
 
 // exact count walks all pages

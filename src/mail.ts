@@ -79,8 +79,10 @@ export function buildRaw(opts: {
     .replace(/=+$/, "");
 }
 
-/** Link that opens a thread in Gmail under the right account (authuser selects it). */
+/** Link that opens a thread in Gmail under the right account.
+ * Gmail's web UI addresses threads by the decimal form of the API's hex thread id ("thread-f:<decimal>"). */
 export function mailLink(email: string, threadId?: string | null): string | undefined {
-  if (!threadId) return undefined;
-  return `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${threadId}`;
+  if (!threadId || !/^[0-9a-f]+$/i.test(threadId)) return undefined;
+  const decimal = BigInt("0x" + threadId).toString();
+  return `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/thread-f:${decimal}`;
 }

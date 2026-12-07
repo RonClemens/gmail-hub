@@ -9,3 +9,9 @@ const rest = bodyText(part, 30000, 30000);
 assert.ok(rest.startsWith("[continuing from character 30000 of 50000]"));
 assert.ok(!rest.includes("[truncated")); // reached the end
 console.log("body limits and continuation ok");
+import { mailLink } from "../src/mail.js";
+assert.equal(
+  mailLink("clem999@gmail.com", "1a22a615236b6dc5"),
+  "https://mail.google.com/mail/?authuser=clem999%40gmail.com#all/thread-f:1883250203913055685",
+);
+console.log("link format ok");
