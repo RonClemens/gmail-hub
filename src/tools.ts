@@ -149,10 +149,14 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
     "read_thread",
     {
       description: "Read a full email thread (plain-text bodies, truncated) from one account.",
-      inputSchema: { account: z.string(), threadId: z.string() },
+      inputSchema: {
+        account: z.string(),
+        threadId: z.string(),
+        maxChars: z.number().int().min(1000).max(200000).default(30000).describe("Max characters of body text per message"),
+      },
       annotations: { readOnlyHint: true },
     },
-    async ({ account, threadId }) => {
+    async ({ account, threadId, maxChars }) => {
       try {
         const { gmail } = one(account);
         const t = await gmail.users.threads.get({ userId: "me", id: threadId, format: "full" });
@@ -166,7 +170,7 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
             date: header(m, "Date"),
             subject: header(m, "Subject"),
             labels: m.labelIds,
-            body: bodyText(m.payload),
+            body: bodyText(m.payload, maxChars),
           })),
         });
       } catch (e) {

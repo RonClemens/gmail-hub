@@ -24,7 +24,7 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-export function bodyText(part?: gmail_v1.Schema$MessagePart, max = 8000): string {
+export function bodyText(part?: gmail_v1.Schema$MessagePart, max = 30000): string {
   if (!part) return "";
   const plain: string[] = [];
   const html: string[] = [];
@@ -35,7 +35,9 @@ export function bodyText(part?: gmail_v1.Schema$MessagePart, max = 8000): string
   };
   walk(part);
   const text = plain.length ? plain.join("\n") : stripHtml(html.join("\n"));
-  return text.length > max ? text.slice(0, max) + "\n[truncated]" : text;
+  return text.length > max
+    ? text.slice(0, max) + `\n[truncated: showing ${max} of ${text.length} characters; call again with a larger maxChars]`
+    : text;
 }
 
 /** Build a base64url RFC 2822 message. Rejects header injection via CR/LF. */
