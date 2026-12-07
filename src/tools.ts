@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Account, type Clients, pick } from "./accounts.js";
-import { bodyText, buildRaw, header } from "./mail.js";
+import { bodyText, buildRaw, header, mailLink } from "./mail.js";
 import { accountsArg, fail, mapLimit, ok, perAccount } from "./common.js";
 import { registerMoreTools } from "./tools2.js";
 
@@ -56,6 +56,7 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
               account: a.alias,
               id: r.data.id,
               threadId: r.data.threadId,
+              link: mailLink(a.email, r.data.threadId),
               from: header(r.data, "From"),
               to: header(r.data, "To"),
               subject: header(r.data, "Subject"),
@@ -124,6 +125,7 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
               return {
                 id: r.data.id,
                 threadId: r.data.threadId,
+                link: mailLink(a.email, r.data.threadId),
                 from: header(r.data, "From"),
                 subject: header(r.data, "Subject"),
                 date: header(r.data, "Date"),
@@ -159,10 +161,12 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
     },
     async ({ account, threadId, maxChars, offset }) => {
       try {
-        const { gmail } = one(account);
+        const c = one(account);
+        const gmail = c.gmail;
         const t = await gmail.users.threads.get({ userId: "me", id: threadId, format: "full" });
         return ok({
           id: t.data.id,
+          link: mailLink(c.account.email, t.data.id),
           messages: (t.data.messages ?? []).map((m) => ({
             id: m.id,
             from: header(m, "From"),

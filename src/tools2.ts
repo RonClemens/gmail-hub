@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { gmail_v1 } from "googleapis";
 import { type Account, type Clients, pick } from "./accounts.js";
 import { accountsArg, collectIds, fail, mapLimit, ok, perAccount } from "./common.js";
-import { bodyText, buildRaw, header } from "./mail.js";
+import { bodyText, buildRaw, header, mailLink } from "./mail.js";
 
 type ClientFactory = (a: Account) => Clients;
 
@@ -132,11 +132,13 @@ export function registerMoreTools(server: McpServer, accounts: Account[], make: 
     },
     async ({ account, messageId, maxChars, offset }) => {
       try {
-        const { gmail } = one(account);
+        const c = one(account);
+        const gmail = c.gmail;
         const r = await gmail.users.messages.get({ userId: "me", id: messageId, format: "full" });
         return ok({
           id: r.data.id,
           threadId: r.data.threadId,
+          link: mailLink(c.account.email, r.data.threadId),
           from: header(r.data, "From"),
           to: header(r.data, "To"),
           cc: header(r.data, "Cc"),

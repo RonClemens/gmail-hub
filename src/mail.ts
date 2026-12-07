@@ -78,3 +78,9 @@ export function buildRaw(opts: {
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 }
+
+/** Link that opens a thread in Gmail under the right account (authuser selects it). */
+export function mailLink(email: string, threadId?: string | null): string | undefined {
+  if (!threadId) return undefined;
+  return `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${threadId}`;
+}
