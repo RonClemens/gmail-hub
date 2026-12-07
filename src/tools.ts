@@ -2,33 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Account, type Clients, pick } from "./accounts.js";
 import { bodyText, buildRaw, header } from "./mail.js";
+import { accountsArg, fail, mapLimit, ok, perAccount } from "./common.js";
+import { registerMoreTools } from "./tools2.js";
 
 type ClientFactory = (a: Account) => Clients;
-
-const ok = (data: unknown) => ({
-  content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
-});
-const fail = (e: unknown) => ({
-  isError: true,
-  content: [{ type: "text" as const, text: `Error: ${e instanceof Error ? e.message : String(e)}` }],
-});
-
-/** Run fn for each account in parallel; one failing account never hides the others. */
-async function perAccount<T>(accounts: Account[], fn: (a: Account) => Promise<T>) {
-  const settled = await Promise.allSettled(accounts.map(fn));
-  const results: T[] = [];
-  const errors: { account: string; error: string }[] = [];
-  settled.forEach((s, i) => {
-    if (s.status === "fulfilled") results.push(s.value);
-    else errors.push({ account: accounts[i].alias, error: String(s.reason?.message ?? s.reason) });
-  });
-  return { results, errors };
-}
-
-const accountsArg = z
-  .array(z.string())
-  .optional()
-  .describe("Account aliases or emails to include. Omit for all accounts.");
 
 export function registerTools(server: McpServer, accounts: Account[], make: ClientFactory) {
   const one = (alias: string) => make(pick(accounts, [alias])[0]);
@@ -46,15 +23,19 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
     "search_mail",
     {
       description:
-        "Search mail across all (or selected) Gmail accounts using Gmail search syntax. Returns merged results, newest first, each tagged with its account.",
+        "Search mail across all (or selected) Gmail accounts using Gmail search syntax. Returns merged results, newest first, tagged with account. Supports paging: pass each account's nextPageToken back in pageTokens to get the next page. Also returns Gmail's resultSizeEstimate per account; use count_mail for exact counts.",
       inputSchema: {
         query: z.string().describe("Gmail query, e.g. 'is:unread in:inbox newer_than:2d'"),
         accounts: accountsArg,
-        maxPerAccount: z.number().int().min(1).max(50).default(15),
+        maxPerAccount: z.number().int().min(1).max(100).default(15),
+        pageTokens: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe("Map of account alias to the nextPageToken from a previous call"),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ query, accounts: sel, maxPerAccount }) => {
+    async ({ query, accounts: sel, maxPerAccount, pageTokens }) => {
       try {
         const { results, errors } = await perAccount(pick(accounts, sel), async (a) => {
           const { gmail } = make(a);
@@ -62,33 +43,40 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
             userId: "me",
             q: query,
             maxResults: maxPerAccount,
+            pageToken: pageTokens?.[a.alias],
           });
-          const msgs = await Promise.all(
-            (list.data.messages ?? []).map(async (m) => {
-              const r = await gmail.users.messages.get({
-                userId: "me",
-                id: m.id!,
-                format: "metadata",
-                metadataHeaders: ["From", "To", "Subject", "Date"],
-              });
-              return {
-                account: a.alias,
-                id: r.data.id,
-                threadId: r.data.threadId,
-                from: header(r.data, "From"),
-                to: header(r.data, "To"),
-                subject: header(r.data, "Subject"),
-                date: header(r.data, "Date"),
-                internalDate: Number(r.data.internalDate ?? 0),
-                unread: r.data.labelIds?.includes("UNREAD") ?? false,
-                snippet: r.data.snippet,
-              };
-            }),
-          );
-          return msgs;
+          const msgs = await mapLimit(list.data.messages ?? [], 10, async (m) => {
+            const r = await gmail.users.messages.get({
+              userId: "me",
+              id: m.id!,
+              format: "metadata",
+              metadataHeaders: ["From", "To", "Subject", "Date"],
+            });
+            return {
+              account: a.alias,
+              id: r.data.id,
+              threadId: r.data.threadId,
+              from: header(r.data, "From"),
+              to: header(r.data, "To"),
+              subject: header(r.data, "Subject"),
+              date: header(r.data, "Date"),
+              internalDate: Number(r.data.internalDate ?? 0),
+              unread: r.data.labelIds?.includes("UNREAD") ?? false,
+              labels: r.data.labelIds,
+              snippet: r.data.snippet,
+            };
+          });
+          return {
+            msgs,
+            page: {
+              account: a.alias,
+              resultSizeEstimate: list.data.resultSizeEstimate ?? null,
+              nextPageToken: list.data.nextPageToken ?? null,
+            },
+          };
         });
-        const merged = results.flat().sort((x, y) => y.internalDate - x.internalDate);
-        return ok({ count: merged.length, messages: merged, errors });
+        const merged = results.flatMap((r) => r.msgs).sort((x, y) => y.internalDate - x.internalDate);
+        return ok({ count: merged.length, messages: merged, accounts: results.map((r) => r.page), errors });
       } catch (e) {
         return fail(e);
       }
@@ -458,4 +446,6 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
       }
     },
   );
+
+  registerMoreTools(server, accounts, make);
 }

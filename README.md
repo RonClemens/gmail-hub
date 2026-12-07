@@ -1,8 +1,10 @@
 # gmail-hub-mcp
 
 One MCP server that reads and manages several Gmail accounts and their calendars as a single view.
-Tools: `list_accounts`, `search_mail`, `digest`, `read_thread`, `agenda` (read);
-`send_mail`, `create_draft`, `modify_messages`, `list_labels`, `trash_messages`, `create_event`, `delete_event` (write).
+Tools (27):
+- Read: `list_accounts`, `search_mail` (paged, with estimates), `count_mail` (exact), `top_senders`, `digest`, `read_thread`, `get_message`, `list_labels`, `list_drafts`, `get_draft`, `agenda`.
+- Write: `send_mail`, `forward_message`, `create_draft`, `update_draft`, `delete_draft`, `modify_messages`, `modify_threads`, `trash_messages`, `trash_threads`, `untrash_messages`, `create_label`, `update_label`, `delete_label`, `create_event`, `delete_event`.
+- Bulk: `modify_by_query` (label or trash everything matching a query; dry run by default).
 No permanent-delete tool exists.
 
 ## Setup
