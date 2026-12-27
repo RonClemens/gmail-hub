@@ -3,10 +3,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { google } from "googleapis";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { SCOPES, clientsFor, loadAccounts, oauthClient } from "./accounts.js";
+import { DRIVE_SCOPE, SCOPES, clientsFor, loadAccounts, oauthClient, pick } from "./accounts.js";
 import { registerTools } from "./tools.js";
 import { Nextcloud, loadNextcloudConfig } from "./nextcloud.js";
 import { registerNextcloudTools } from "./ncTools.js";
+import { DriveStore } from "./driveStore.js";
+import { registerStoreTools } from "./storeTools.js";
 
 const secret = process.env.MCP_SECRET ?? "";
 if (secret.length < 24) {
@@ -17,6 +19,17 @@ const baseUrl = (process.env.BASE_URL ?? "").replace(/\/$/, "");
 const accounts = loadAccounts();
 const ncConfig = loadNextcloudConfig();
 const nextcloud = ncConfig ? new Nextcloud(ncConfig) : undefined;
+
+// Google Drive filing (drive_* tools): FILING_DRIVE_ACCOUNT names the account whose Drive holds the filing tree.
+// That account must have been authorized with /auth?alias=NAME&drive=1.
+const driveAlias = process.env.FILING_DRIVE_ACCOUNT?.trim();
+const driveRoot = process.env.FILING_DRIVE_ROOT?.trim() || "Filing";
+if (driveAlias) pick(accounts, [driveAlias]); // fail fast on a typo
+const driveStoreFor = () => {
+  const acc = pick(accounts, [driveAlias!])[0];
+  const c = clientsFor(acc);
+  return new DriveStore({ drive: c.drive!, rootName: driveRoot, label: `Google Drive (${acc.alias})`, token: c.accessToken });
+};
 
 const safeEqual = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -38,6 +51,7 @@ app.post("/:secret/mcp", async (req, res) => {
   const server = new McpServer({ name: "gmail-hub", version: "0.1.0" });
   registerTools(server, accounts, clientsFor);
   if (nextcloud) registerNextcloudTools(server, nextcloud, accounts, clientsFor);
+  if (driveAlias) registerStoreTools(server, driveStoreFor(), "drive", accounts, clientsFor);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {
     transport.close();
@@ -68,12 +82,13 @@ app.get("/:secret/auth", (req, res) => {
       .status(400)
       .send("Use /auth?alias=NAME (letters, digits, - or _), e.g. ?alias=main");
   }
+  const withDrive = req.query.drive === "1";
   const state = randomBytes(24).toString("hex");
   pending.set(state, { alias, expires: Date.now() + 10 * 60_000 });
   const url = oauthClient(`${baseUrl}/oauth/callback`).generateAuthUrl({
     access_type: "offline",
     prompt: "consent select_account",
-    scope: SCOPES,
+    scope: withDrive ? [...SCOPES, DRIVE_SCOPE] : SCOPES,
     state,
   });
   res.redirect(url);
@@ -118,6 +133,6 @@ app.get("/oauth/callback", async (req, res) => {
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, () => {
   console.log(
-    `gmail-hub listening on ${port}; ${accounts.length} account(s) configured; Nextcloud ${nextcloud ? "on" : "off"}`,
+    `gmail-hub listening on ${port}; ${accounts.length} account(s) configured; Nextcloud ${nextcloud ? "on" : "off"}; Drive filing ${driveAlias ? `on (${driveAlias}/${driveRoot})` : "off"}`,
   );
 });

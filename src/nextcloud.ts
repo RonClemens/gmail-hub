@@ -1,4 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
+import { type FileStore, type StoreEntry, type StoreSearch, StoreError } from "./store.js";
 
 /**
  * Minimal Nextcloud client over WebDAV (files, search, system tags) and the preview endpoint.
@@ -323,5 +324,81 @@ export class Nextcloud {
       if (e instanceof NextcloudError && e.status === 404) return;
       throw e;
     }
+  }
+}
+
+/** Nextcloud as a generic FileStore for the filing tools. */
+export class NextcloudStore implements FileStore {
+  readonly label = "Nextcloud";
+  readonly canOverwrite = true;
+  constructor(readonly nc: Nextcloud) {}
+
+  private out(e: NcEntry): StoreEntry {
+    const { fileId, etag, ...rest } = e;
+    return { ...rest, ...(fileId ? { id: String(fileId) } : {}), link: this.nc.webLink(e) };
+  }
+  private wrap<T>(p: Promise<T>): Promise<T> {
+    return p.catch((e) => {
+      throw e instanceof NextcloudError ? new StoreError(e.message, e.status) : e;
+    });
+  }
+  async stat(path: string) {
+    return this.out(await this.wrap(this.nc.stat(path)));
+  }
+  exists(path: string) {
+    return this.wrap(this.nc.exists(path));
+  }
+  async list(path: string) {
+    const { folder, entries } = await this.wrap(this.nc.list(path));
+    return { folder: this.out(folder), entries: entries.map((e) => this.out(e)) };
+  }
+  async search(opts: StoreSearch) {
+    return (await this.wrap(this.nc.search(opts))).map((e) => this.out(e));
+  }
+  download(path: string) {
+    return this.wrap(this.nc.download(path));
+  }
+  async preview(entry: StoreEntry, size: number) {
+    if (!entry.id) return undefined;
+    try {
+      const p = await this.nc.preview(Number(entry.id), size);
+      return p.contentType.startsWith("image/") ? p : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  upload(path: string, bytes: Buffer, contentType: string, overwrite: boolean) {
+    return this.wrap(this.nc.upload(path, bytes, contentType, overwrite));
+  }
+  mkdir(path: string, parents: boolean) {
+    return this.wrap(this.nc.mkdir(path, parents));
+  }
+  move(from: string, to: string, overwrite: boolean) {
+    return this.wrap(this.nc.move(from, to, overwrite));
+  }
+  async listTags() {
+    return (await this.wrap(this.nc.listTags())).map((t) => t.name);
+  }
+  async setTags(path: string, add: string[], remove: string[]) {
+    const item = await this.wrap(this.nc.stat(path));
+    if (!item.fileId) throw new Error("Nextcloud returned no fileId for this item");
+    const tags = await this.wrap(this.nc.listTags());
+    const byName = new Map(tags.map((t) => [t.name.toLowerCase(), t.id]));
+    const created: string[] = [];
+    for (const name of add) {
+      let id = byName.get(name.toLowerCase());
+      if (!id) {
+        id = await this.wrap(this.nc.createTag(name));
+        byName.set(name.toLowerCase(), id);
+        created.push(name);
+      }
+      await this.wrap(this.nc.assignTag(item.fileId, id));
+    }
+    for (const name of remove) {
+      const id = byName.get(name.toLowerCase());
+      if (id) await this.wrap(this.nc.unassignTag(item.fileId, id));
+    }
+    const after = await this.wrap(this.nc.stat(path));
+    return { tags: after.tags ?? [], created };
   }
 }
