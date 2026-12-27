@@ -5,6 +5,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { SCOPES, clientsFor, loadAccounts, oauthClient } from "./accounts.js";
 import { registerTools } from "./tools.js";
+import { Nextcloud, loadNextcloudConfig } from "./nextcloud.js";
+import { registerNextcloudTools } from "./ncTools.js";
 
 const secret = process.env.MCP_SECRET ?? "";
 if (secret.length < 24) {
@@ -13,6 +15,8 @@ if (secret.length < 24) {
 }
 const baseUrl = (process.env.BASE_URL ?? "").replace(/\/$/, "");
 const accounts = loadAccounts();
+const ncConfig = loadNextcloudConfig();
+const nextcloud = ncConfig ? new Nextcloud(ncConfig) : undefined;
 
 const safeEqual = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -33,6 +37,7 @@ app.post("/:secret/mcp", async (req, res) => {
   if (!safeEqual(req.params.secret, secret)) return void res.status(404).end();
   const server = new McpServer({ name: "gmail-hub", version: "0.1.0" });
   registerTools(server, accounts, clientsFor);
+  if (nextcloud) registerNextcloudTools(server, nextcloud, accounts, clientsFor);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {
     transport.close();
@@ -112,5 +117,7 @@ app.get("/oauth/callback", async (req, res) => {
 
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, () => {
-  console.log(`gmail-hub listening on ${port}; ${accounts.length} account(s) configured`);
+  console.log(
+    `gmail-hub listening on ${port}; ${accounts.length} account(s) configured; Nextcloud ${nextcloud ? "on" : "off"}`,
+  );
 });
