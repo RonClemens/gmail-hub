@@ -219,6 +219,7 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
                   maxResults: 100,
                 });
                 return (ev.data.items ?? []).map((e) => ({
+                  dedupeKey: e.iCalUID ? `${e.iCalUID}|${e.originalStartTime?.dateTime ?? e.originalStartTime?.date ?? e.start?.dateTime ?? e.start?.date}` : `${a.alias}|${c.id}|${e.id}`,
                   account: a.alias,
                   calendar: c.summary,
                   calendarId: c.id,
@@ -235,17 +236,18 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
           );
           return lists.flat();
         });
-        // Same invite on several of your accounts shows up once per account; dedupe by iCalUID-ish key.
+        // Same invite (or shared calendar) on several of your accounts shows up once per account;
+        // dedupe by iCalUID + occurrence. Two separate events with the same title and time both stay.
         const seen = new Set<string>();
         const merged = results
           .flat()
           .sort((x, y) => String(x.start).localeCompare(String(y.start)))
           .filter((e) => {
-            const k = `${e.title}|${e.start}|${e.end}`;
-            if (seen.has(k)) return false;
-            seen.add(k);
+            if (seen.has(e.dedupeKey)) return false;
+            seen.add(e.dedupeKey);
             return true;
-          });
+          })
+          .map(({ dedupeKey: _k, ...e }) => e);
         return ok({ from: start.toISOString(), to: end.toISOString(), events: merged, errors });
       } catch (e) {
         return fail(e);
