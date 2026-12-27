@@ -1,12 +1,13 @@
 # gmail-hub-mcp
 
 One MCP server that reads and manages several Gmail accounts and their calendars as a single view.
-Tools (29, plus 9 Nextcloud tools when configured):
+Tools (29, plus 9 filing tools per file store when configured: Nextcloud and/or Google Drive):
 - Read: `list_accounts`, `search_mail` (paged, with estimates), `count_mail` (exact), `top_senders`, `digest`, `read_thread`, `get_message`, `list_labels`, `list_drafts`, `get_draft`, `agenda`, `get_event`.
 - Write: `send_mail`, `forward_message`, `create_draft`, `update_draft`, `delete_draft`, `modify_messages`, `modify_threads`, `trash_messages`, `trash_threads`, `untrash_messages`, `create_label`, `update_label`, `delete_label`, `create_event`, `update_event`, `delete_event`.
 - Bulk: `modify_by_query` (label or trash everything matching a query; dry run by default).
 No permanent-delete tool exists.
 - Nextcloud (optional, only when the `NEXTCLOUD_*` env vars are set): `nc_list`, `nc_search`, `nc_read`, `nc_mkdir`, `nc_move`, `nc_rename`, `nc_tag`, `nc_list_tags`, `nc_save_attachment`. No delete tool.
+- Google Drive (optional, only when `FILING_DRIVE_ACCOUNT` is set): the same nine tools named `drive_*`. No delete tool, and Drive moves and saves never replace an existing file.
 
 ### Nextcloud filing
 Lets Claude read what lands in a Nextcloud folder (phone scans, photos, downloads) and file it.
@@ -22,6 +23,18 @@ Setup:
    Optional `NEXTCLOUD_ROOT` (e.g. `/Filing`) confines every tool to that folder.
 3. Redeploy and reconnect the connector so Claude sees the new tools.
 The app password can be revoked in Nextcloud at any time without changing your login password.
+
+### Google Drive filing
+The same tools, named `drive_*`, on one account's Google Drive. Paths are folder names under a top folder in My Drive
+(default `Filing`, created on first use), so the same paths work on Nextcloud later.
+Tags are kept in each file's `tags` property. Drive makes thumbnails for photos and PDFs, which `drive_read` returns as previews.
+
+Setup:
+1. Google Cloud: enable the **Google Drive API** in the same project. In Testing mode the account must still be a test user.
+2. Re-authorize that account with Drive access: open `https://YOUR-SERVICE.onrender.com/MCP_SECRET/auth?alias=main&drive=1`,
+   approve, and replace that account's object in `GMAIL_HUB_ACCOUNTS` with the new one (it now carries the Drive scope).
+   Other accounts are untouched; plain `/auth?alias=NAME` never asks for Drive.
+3. Set `FILING_DRIVE_ACCOUNT=main` (alias or email) and optionally `FILING_DRIVE_ROOT` (top folder name). Redeploy and reconnect.
 
 ### Calendar
 - `agenda` lists events (title, time, location) with their `eventId` and `calendarId`.

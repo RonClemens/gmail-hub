@@ -211,7 +211,7 @@ raw = await call("nc_read", { path: "/Inbox/note.txt" });
 assert.equal(raw.content[1].text, "Water bill due Jan 15");
 raw = await call("nc_read", { path: "/Inbox/statement & notes.pdf" });
 assert.ok(raw.content.some((c: any) => c.type === "resource" && c.resource.mimeType === "application/pdf"));
-assert.ok(raw.content.some((c: any) => c.type === "text" && /no PDF previews/.test(c.text)));
+assert.ok(raw.content.some((c: any) => c.type === "text" && /No page preview/.test(c.text)));
 raw = await call("nc_read", { path: "/Inbox" });
 assert.equal(raw.isError, true);
 
