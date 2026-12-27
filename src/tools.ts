@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Account, type Clients, pick } from "./accounts.js";
 import { bodyText, buildRaw, header, mailLink } from "./mail.js";
-import { accountsArg, fail, mapLimit, ok, perAccount } from "./common.js";
+import { accountsArg, eventTime, fail, mapLimit, normRecurrence, ok, perAccount, recurrenceArg } from "./common.js";
 import { registerMoreTools } from "./tools2.js";
 
 type ClientFactory = (a: Account) => Clients;
@@ -398,15 +398,17 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
     "create_event",
     {
       description:
-        "Create a calendar event on the primary calendar of a chosen account. Use RFC3339 times with offset, or YYYY-MM-DD for all-day.",
+        "Create a calendar event on a chosen account (primary calendar unless calendarId is given). Use RFC3339 times with offset, or YYYY-MM-DD for all-day. Pass recurrence for a repeating event.",
       inputSchema: {
         account: z.string(),
+        calendarId: z.string().default("primary").describe("Calendar id from agenda; defaults to the account's primary calendar"),
         title: z.string(),
         start: z.string(),
         end: z.string(),
         timeZone: z.string().default("America/New_York"),
         location: z.string().optional(),
         description: z.string().optional(),
+        recurrence: recurrenceArg,
         attendees: z.array(z.string()).optional().describe("Attendee emails; Google sends invites"),
       },
       annotations: { destructiveHint: false, openWorldHint: true },
@@ -414,20 +416,20 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
     async (a) => {
       try {
         const { calendar } = one(a.account);
-        const allDay = /^\d{4}-\d{2}-\d{2}$/.test(a.start);
         const r = await calendar.events.insert({
-          calendarId: "primary",
+          calendarId: a.calendarId,
           sendUpdates: a.attendees?.length ? "all" : "none",
           requestBody: {
             summary: a.title,
             location: a.location,
             description: a.description,
-            start: allDay ? { date: a.start } : { dateTime: a.start, timeZone: a.timeZone },
-            end: allDay ? { date: a.end } : { dateTime: a.end, timeZone: a.timeZone },
+            start: eventTime(a.start, a.timeZone),
+            end: eventTime(a.end, a.timeZone),
+            recurrence: normRecurrence(a.recurrence),
             attendees: a.attendees?.map((email) => ({ email })),
           },
         });
-        return ok({ eventId: r.data.id, link: r.data.htmlLink });
+        return ok({ eventId: r.data.id, calendarId: a.calendarId, link: r.data.htmlLink, recurrence: r.data.recurrence });
       } catch (e) {
         return fail(e);
       }
@@ -450,6 +452,100 @@ export function registerTools(server: McpServer, accounts: Account[], make: Clie
         const { calendar } = one(account);
         await calendar.events.delete({ calendarId, eventId, sendUpdates: "none" });
         return ok({ deleted: true });
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_event",
+    {
+      description:
+        "Get one calendar event in full: title, description, location, times, recurrence, attendees and organizer. Use the eventId and calendarId from agenda.",
+      inputSchema: {
+        account: z.string(),
+        eventId: z.string(),
+        calendarId: z.string().default("primary"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ account, eventId, calendarId }) => {
+      try {
+        const { calendar } = one(account);
+        const { data: e } = await calendar.events.get({ calendarId, eventId });
+        return ok({
+          account,
+          calendarId,
+          eventId: e.id,
+          title: e.summary,
+          description: e.description,
+          location: e.location,
+          start: e.start?.dateTime ?? e.start?.date,
+          end: e.end?.dateTime ?? e.end?.date,
+          allDay: !e.start?.dateTime,
+          timeZone: e.start?.timeZone ?? e.end?.timeZone,
+          recurrence: e.recurrence,
+          recurringEventId: e.recurringEventId,
+          status: e.status,
+          organizer: e.organizer?.email,
+          attendees: e.attendees?.map((p) => ({ email: p.email, responseStatus: p.responseStatus, organizer: p.organizer || undefined })),
+          updated: e.updated,
+          link: e.htmlLink,
+        });
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_event",
+    {
+      description:
+        "Change an existing calendar event in place (only the fields you pass; the event id and link stay the same). Guests are not notified unless sendUpdates says so. Pass an empty string to clear description or location. For one occurrence of a repeating event, use that occurrence's eventId from agenda; to change the whole series, use its recurringEventId.",
+      inputSchema: {
+        account: z.string(),
+        eventId: z.string(),
+        calendarId: z.string().default("primary"),
+        title: z.string().optional(),
+        start: z.string().optional().describe("RFC3339 with offset, or YYYY-MM-DD for all-day"),
+        end: z.string().optional().describe("RFC3339 with offset, or YYYY-MM-DD for all-day"),
+        timeZone: z.string().default("America/New_York").describe("Applies to start/end when they are given"),
+        description: z.string().optional(),
+        location: z.string().optional(),
+        recurrence: recurrenceArg,
+        sendUpdates: z.enum(["none", "all", "externalOnly"]).default("none"),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async (a) => {
+      try {
+        const body: Record<string, unknown> = {};
+        if (a.title !== undefined) body.summary = a.title;
+        if (a.description !== undefined) body.description = a.description;
+        if (a.location !== undefined) body.location = a.location;
+        if (a.start !== undefined) body.start = eventTime(a.start, a.timeZone);
+        if (a.end !== undefined) body.end = eventTime(a.end, a.timeZone);
+        if (a.recurrence !== undefined) body.recurrence = normRecurrence(a.recurrence);
+        if (Object.keys(body).length === 0) throw new Error("Nothing to update: pass at least one field");
+        const { calendar } = one(a.account);
+        const { data: e } = await calendar.events.patch({
+          calendarId: a.calendarId,
+          eventId: a.eventId,
+          sendUpdates: a.sendUpdates,
+          requestBody: body,
+        });
+        return ok({
+          updated: true,
+          eventId: e.id,
+          calendarId: a.calendarId,
+          title: e.summary,
+          start: e.start?.dateTime ?? e.start?.date,
+          end: e.end?.dateTime ?? e.end?.date,
+          changed: Object.keys(body),
+          link: e.htmlLink,
+        });
       } catch (e) {
         return fail(e);
       }

@@ -62,3 +62,24 @@ export async function collectIds(
   } while (pageToken && ids.length < maxIds);
   return { ids, truncated: Boolean(pageToken) };
 }
+
+/** Calendar start/end: YYYY-MM-DD means all-day, anything else is an RFC3339 dateTime. */
+export function eventTime(value: string, timeZone: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? { date: value } : { dateTime: value, timeZone };
+}
+
+/** Accept "FREQ=WEEKLY;BYDAY=MO" or full "RRULE:..." / "EXDATE:..." lines; Google wants the prefixed form. */
+export function normRecurrence(rules?: string[]): string[] | undefined {
+  if (!rules) return undefined;
+  return rules.map((r) => {
+    const s = r.trim();
+    return /^(RRULE|EXRULE|RDATE|EXDATE)[:;]/i.test(s) ? s : `RRULE:${s}`;
+  });
+}
+
+export const recurrenceArg = z
+  .array(z.string())
+  .optional()
+  .describe(
+    "Repeat rules (RFC 5545), e.g. ['RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270601T000000Z'] or ['FREQ=DAILY;COUNT=10']. RRULE: is added if missing. EXDATE/RDATE lines are allowed.",
+  );

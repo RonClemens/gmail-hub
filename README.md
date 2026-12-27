@@ -1,11 +1,17 @@
 # gmail-hub-mcp
 
 One MCP server that reads and manages several Gmail accounts and their calendars as a single view.
-Tools (27):
-- Read: `list_accounts`, `search_mail` (paged, with estimates), `count_mail` (exact), `top_senders`, `digest`, `read_thread`, `get_message`, `list_labels`, `list_drafts`, `get_draft`, `agenda`.
-- Write: `send_mail`, `forward_message`, `create_draft`, `update_draft`, `delete_draft`, `modify_messages`, `modify_threads`, `trash_messages`, `trash_threads`, `untrash_messages`, `create_label`, `update_label`, `delete_label`, `create_event`, `delete_event`.
+Tools (29):
+- Read: `list_accounts`, `search_mail` (paged, with estimates), `count_mail` (exact), `top_senders`, `digest`, `read_thread`, `get_message`, `list_labels`, `list_drafts`, `get_draft`, `agenda`, `get_event`.
+- Write: `send_mail`, `forward_message`, `create_draft`, `update_draft`, `delete_draft`, `modify_messages`, `modify_threads`, `trash_messages`, `trash_threads`, `untrash_messages`, `create_label`, `update_label`, `delete_label`, `create_event`, `update_event`, `delete_event`.
 - Bulk: `modify_by_query` (label or trash everything matching a query; dry run by default).
 No permanent-delete tool exists.
+
+### Calendar
+- `agenda` lists events (title, time, location) with their `eventId` and `calendarId`.
+- `get_event` returns one event in full: description, location, recurrence, attendees, organizer.
+- `create_event` adds to the primary calendar by default; pass `calendarId` for another calendar and `recurrence` (RFC 5545 lines such as `RRULE:FREQ=WEEKLY;BYDAY=MO`; the `RRULE:` prefix is added if missing) for a repeating event.
+- `update_event` patches only the fields you pass (title, start, end, description, location, recurrence), keeping the same event and link. Guests are not notified unless `sendUpdates` is `all` or `externalOnly`.
 
 ## Setup
 
