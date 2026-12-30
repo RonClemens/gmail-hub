@@ -1,0 +1,29 @@
+{
+  "name": "work-hub-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional MCP server for a work network: Outlook mail and calendar (Microsoft Graph, Exchange EWS or the Outlook desktop client) and Azure DevOps Server. Off by default; never runs on Render.",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "login": "node dist/login.js",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx test/config.test.ts && tsx test/time.test.ts && tsx test/graph.test.ts && tsx test/ews.test.ts && tsx test/com.test.ts && tsx test/ado.test.ts && tsx test/tools.test.ts && tsx test/isolation.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "fast-xml-parser": "^5.12.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
