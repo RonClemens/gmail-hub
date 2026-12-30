@@ -73,5 +73,10 @@ Settings → Connectors → Add custom connector → URL:
 - Refresh tokens live only in Render env vars. Nothing is written to disk.
 - Header injection is blocked in outgoing mail. Claude asks you before tool calls that change things, depending on your connector permission settings.
 
+## Work network (optional, separate)
+`work-hub/` is a separate MCP server with the same tool shape for Outlook (Microsoft Graph, Exchange EWS or the
+Outlook desktop client) and Azure DevOps Server. It is off by default, isn't built or started by the Render
+service, and refuses to run on Render. Setup is in `work-hub/README.md`.
+
 ## Develop
 `npm run dev` · `npm test` (mock tests, no Google access needed) · `npm run typecheck`
