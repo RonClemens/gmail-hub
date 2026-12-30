@@ -3,20 +3,22 @@ import { timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { ConfigError, describe, loadConfig } from "./config.js";
+import { type Config, ConfigError, describe, loadConfig } from "./config.js";
 import { buildProviders } from "./providers.js";
 import { registerWorkTools } from "./tools.js";
 
 // Everything goes to stderr: with the stdio transport, stdout carries the MCP protocol.
 const log = (...a: unknown[]) => console.error(...a);
 
-let cfg;
-try {
-  cfg = loadConfig(process.env);
-} catch (e) {
-  log(e instanceof ConfigError ? e.message : e);
-  process.exit(1);
+function load(): Config {
+  try {
+    return loadConfig(process.env);
+  } catch (e) {
+    log(e instanceof ConfigError ? e.message : e);
+    process.exit(1);
+  }
 }
+const cfg = load();
 const deps = {
   ...buildProviders(cfg),
   outlookWrites: cfg.outlook?.writes,
